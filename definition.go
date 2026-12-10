@@ -43,6 +43,19 @@ var ImageRefModel = model.Definition{
 	},
 }
 
+// DocFileModel is one file a Doc names (a photo of an image_grid, the header logo) sent along with the Doc: the
+// engine stores Data at Path before drawing, so the page never writes the engine's file store itself.
+//
+//	doc.Files = append(doc.Files, document.DocFile{Path: "visit-42/1.jpg", Data: jpeg})
+var DocFileModel = model.Definition{
+	Name: "doc_file",
+	Wire: true,
+	Fields: model.Fields{
+		{Name: "path", Type: model.Text()},
+		{Name: "data", Type: model.Blob()},
+	},
+}
+
 // BlockModel declares one declarative layout block rendered in flow order.
 var BlockModel = model.Definition{
 	Name: "block",
@@ -76,5 +89,6 @@ var DocModel = model.Definition{
 		{Name: "footer_center", Type: model.Text(), OmitEmpty: true},
 		{Name: "footer_page_total_align", Type: model.Text(), OmitEmpty: true},
 		{Name: "blocks", Type: model.StructSlice(&BlockModel)},
+		{Name: "files", Type: model.StructSlice(&DocFileModel), OmitEmpty: true},
 	},
 }

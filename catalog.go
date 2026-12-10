@@ -2,22 +2,37 @@ package document
 
 import "webtyp.com/fmt"
 
+// Letterhead is the organisation's design, the same on every document it prints: the logo at the top left, the
+// unit that signs at the top right and the address at the foot of each page. The application declares it once
+// (appkit/browser.Browser.Letterhead); a module never knows it. The zero Letterhead prints none of them.
+//
+//	document.Letterhead{Logo: document.DocFile{Path: "logo.png", Data: png}, Unit: "Endoscopy unit", Footer: "Main St 123 · 555 0100"}
+type Letterhead struct {
+	Logo   DocFile // the logo image; empty Path = no logo
+	Unit   string  // top right of every page
+	Footer string  // centred at the foot of every page
+}
+
 // Catalog holds the document engines registered once by the application and hands each screen
 // a Renderer matching the retention and paper size its domain requires.
 type Catalog struct {
-	engines []Engine
-	errs    []error
+	engines    []Engine
+	letterhead Letterhead
+	errs       []error
 }
 
-// NewCatalog builds a Catalog from the engines registered by the application.
-func NewCatalog(engines ...Engine) *Catalog {
+// NewCatalog builds a Catalog from the application's letterhead and the engines it registered. Every Renderer it
+// hands out puts the letterhead on the documents that leave those places empty.
+//
+//	cat := document.NewCatalog(app.Letterhead, pdffrontend.NewEngine())
+func NewCatalog(letterhead Letterhead, engines ...Engine) *Catalog {
 	out := make([]Engine, 0, len(engines))
 	for _, e := range engines {
 		if e != nil {
 			out = append(out, e)
 		}
 	}
-	return &Catalog{engines: out}
+	return &Catalog{engines: out, letterhead: letterhead}
 }
 
 // Require returns a Renderer backed by the first registered engine that supports keeps on paper.
@@ -45,7 +60,7 @@ func (c *Catalog) For(keeps Retention, paper Paper) (Renderer, error) {
 	if c != nil {
 		for _, e := range c.engines {
 			if e.Supports(keeps, paper) {
-				return boundRenderer{engine: e, keeps: keeps, paper: paper}, nil
+				return boundRenderer{engine: e, keeps: keeps, paper: paper, letterhead: c.letterhead}, nil
 			}
 		}
 	}
@@ -61,9 +76,10 @@ func (c *Catalog) Err() error {
 }
 
 type boundRenderer struct {
-	engine Engine
-	keeps  Retention
-	paper  Paper
+	engine     Engine
+	keeps      Retention
+	paper      Paper
+	letterhead Letterhead
 }
 
 func (b boundRenderer) Render(doc *Doc, done func(Rendered, error)) {
@@ -77,6 +93,17 @@ func (b boundRenderer) Render(doc *Doc, done func(Rendered, error)) {
 	}
 	if copyDoc.Paper == "" {
 		copyDoc.Paper = string(b.paper)
+	}
+	l := b.letterhead
+	if copyDoc.HeaderImage == "" && l.Logo.Path != "" {
+		copyDoc.HeaderImage = l.Logo.Path
+		copyDoc.Files = append(append([]DocFile(nil), copyDoc.Files...), l.Logo)
+	}
+	if copyDoc.HeaderRight == "" {
+		copyDoc.HeaderRight = l.Unit
+	}
+	if copyDoc.FooterCenter == "" {
+		copyDoc.FooterCenter = l.Footer
 	}
 	b.engine.Render(&copyDoc, done)
 }

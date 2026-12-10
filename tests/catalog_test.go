@@ -52,7 +52,7 @@ func TestCatalogSelectsMatchingEngineAndFailsMissing(t *testing.T) {
 	pdfEng := &fakeEngine{keeps: document.FixedCopy, paper: document.Letter, format: document.FormatPDF}
 	htmlEng := &fakeEngine{keeps: document.PrintOnly, paper: document.Roll80mm, format: document.FormatHTML}
 
-	cat := document.NewCatalog(pdfEng, htmlEng)
+	cat := document.NewCatalog(document.Letterhead{}, pdfEng, htmlEng)
 	report := cat.Require(document.FixedCopy, document.Letter)
 	voucher := cat.Require(document.PrintOnly, document.Roll80mm)
 	if err := cat.Err(); err != nil {
@@ -74,7 +74,7 @@ func TestCatalogSelectsMatchingEngineAndFailsMissing(t *testing.T) {
 		}
 	})
 
-	missing := document.NewCatalog(htmlEng)
+	missing := document.NewCatalog(document.Letterhead{}, htmlEng)
 	r := missing.Require(document.FixedCopy, document.Letter)
 	if missing.Err() == nil {
 		t.Fatal("expected missing engine error on Catalog.Err()")
@@ -110,5 +110,50 @@ func TestDocWireRoundTrip(t *testing.T) {
 	}
 	if out.Keeps != in.Keeps || out.Paper != in.Paper || out.HeaderImage != in.HeaderImage || len(out.Blocks) != 2 {
 		t.Fatalf("round-trip mismatch: %+v", out)
+	}
+}
+
+// The application's letterhead reaches every document that leaves those places empty: the logo travels with the
+// document, so the engine has it without the page writing its file store.
+func TestCatalogPutsTheLetterheadOnEveryDocument(t *testing.T) {
+	eng := &fakeEngine{keeps: document.FixedCopy, paper: document.Letter, format: document.FormatPDF}
+	logo := document.DocFile{Path: "logo.png", Data: []byte{1, 2, 3}}
+	cat := document.NewCatalog(document.Letterhead{Logo: logo, Unit: "Endoscopy unit", Footer: "Main St 123"}, eng)
+	r := cat.Require(document.FixedCopy, document.Letter)
+	doc := &document.Doc{Blocks: []document.Block{{Kind: document.BlockKindText, Text: "x"}}}
+	r.Render(doc, func(document.Rendered, error) {})
+	got := eng.last
+	if got.HeaderImage != "logo.png" || got.HeaderRight != "Endoscopy unit" || got.FooterCenter != "Main St 123" {
+		t.Fatalf("letterhead not applied: %+v", got)
+	}
+	if len(got.Files) != 1 || got.Files[0].Path != "logo.png" || len(got.Files[0].Data) != 3 {
+		t.Fatalf("the logo must travel with the document: %+v", got.Files)
+	}
+	if len(doc.Files) != 0 {
+		t.Fatal("the caller's document must not change")
+	}
+
+	own := &document.Doc{HeaderRight: "Other unit", Blocks: doc.Blocks}
+	r.Render(own, func(document.Rendered, error) {})
+	if eng.last.HeaderRight != "Other unit" {
+		t.Fatalf("a document that fills a place keeps it, got %q", eng.last.HeaderRight)
+	}
+}
+
+// The files a document names travel through the JSON the browser sends to the PDF Worker.
+func TestDocFilesSurviveJSON(t *testing.T) {
+	in := document.Doc{Blocks: []document.Block{{Kind: document.BlockKindImageGrid, Columns: 2,
+		Images: []document.ImageRef{{Path: "v/1.jpg"}}}},
+		Files: []document.DocFile{{Path: "v/1.jpg", Data: []byte{0xff, 0xd8, 0x00, 0x10}}}}
+	var raw []byte
+	if err := json.Encode(&in, &raw); err != nil {
+		t.Fatal(err)
+	}
+	var out document.Doc
+	if err := json.Decode(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Files) != 1 || out.Files[0].Path != "v/1.jpg" || string(out.Files[0].Data) != string(in.Files[0].Data) {
+		t.Fatalf("files lost in JSON: %+v", out.Files)
 	}
 }

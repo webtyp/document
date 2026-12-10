@@ -166,6 +166,44 @@ func (m *ImageRef) Validate(action byte) error {
 	return model.ValidateFields(action, m)
 }
 
+type DocFile struct {
+	Path string
+	Data []byte
+}
+
+func (m *DocFile) ModelName() string { return "doc_file" }
+
+func (m *DocFile) Wire() bool { return true }
+
+func (m *DocFile) Schema() []model.Field { return DocFileModel.Fields }
+
+func (m *DocFile) Pointers() []any { return []any{&m.Path, &m.Data} }
+
+func (m *DocFile) IsNil() bool { return m == nil }
+
+func (m *DocFile) EncodeFields(w model.FieldWriter) {
+	w.String("path", m.Path)
+	w.Bytes("data", m.Data)
+}
+
+func (m *DocFile) DecodeFields(r model.FieldReader) {
+	if v, ok := r.String("path"); ok { m.Path = v }
+	if v, ok := r.Bytes("data"); ok { m.Data = v }
+}
+
+type DocFileList []*DocFile
+
+func (s *DocFileList) Len() int             { return len(*s) }
+func (s *DocFileList) At(i int) model.Fielder { return (*s)[i] }
+func (s *DocFileList) Append() model.Fielder  { v := &DocFile{}; *s = append(*s, v); return v }
+func (s *DocFileList) IsNil() bool          { return s == nil }
+func (s *DocFileList) EncodeFields(_ model.FieldWriter) {}
+func (s *DocFileList) DecodeFields(_ model.FieldReader) {}
+
+func (m *DocFile) Validate(action byte) error {
+	return model.ValidateFields(action, m)
+}
+
 type Block struct {
 	Kind string
 	Text string
@@ -280,6 +318,7 @@ type Doc struct {
 	FooterCenter string
 	FooterPageTotalAlign string
 	Blocks []Block
+	Files []DocFile
 }
 
 func (m *Doc) ModelName() string { return "doc" }
@@ -288,7 +327,7 @@ func (m *Doc) Wire() bool { return true }
 
 func (m *Doc) Schema() []model.Field { return DocModel.Fields }
 
-func (m *Doc) Pointers() []any { return []any{&m.Keeps, &m.Paper, &m.HeaderImage, &m.HeaderImageWidthMm, &m.HeaderLeft, &m.HeaderRight, &m.FooterCenter, &m.FooterPageTotalAlign, &m.Blocks} }
+func (m *Doc) Pointers() []any { return []any{&m.Keeps, &m.Paper, &m.HeaderImage, &m.HeaderImageWidthMm, &m.HeaderLeft, &m.HeaderRight, &m.FooterCenter, &m.FooterPageTotalAlign, &m.Blocks, &m.Files} }
 
 func (m *Doc) IsNil() bool { return m == nil }
 
@@ -307,6 +346,14 @@ func (m *Doc) EncodeFields(w model.FieldWriter) {
 				arr.Object(&x)
 			}
 		}
+	if len(m.Files) != 0 {
+		{
+			arr := w.Array("files", len(m.Files))
+			for _, x := range m.Files {
+				arr.Object(&x)
+			}
+		}
+	}
 }
 
 func (m *Doc) DecodeFields(r model.FieldReader) {
@@ -323,6 +370,13 @@ func (m *Doc) DecodeFields(r model.FieldReader) {
 		m.Blocks = make([]Block, n)
 		for i := 0; i < n; i++ {
 			arr.Object(i, &m.Blocks[i])
+		}
+	}
+	if arr, ok := r.Array("files"); ok {
+		n := arr.Len()
+		m.Files = make([]DocFile, n)
+		for i := 0; i < n; i++ {
+			arr.Object(i, &m.Files[i])
 		}
 	}
 }

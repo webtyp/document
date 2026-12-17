@@ -157,3 +157,47 @@ func TestDocFilesSurviveJSON(t *testing.T) {
 		t.Fatalf("files lost in JSON: %+v", out.Files)
 	}
 }
+
+// The organisation's design can change while the app runs: a Renderer handed out before the change draws the next
+// document with the new letterhead.
+func TestCatalogLetterheadChangesWhileTheAppRuns(t *testing.T) {
+	eng := &fakeEngine{keeps: document.PrintOnly, paper: document.Roll80mm, format: document.FormatHTML}
+	cat := document.NewCatalog(document.Letterhead{}, eng)
+	r := cat.Require(document.PrintOnly, document.Roll80mm)
+
+	cat.SetLetterhead(document.Letterhead{Unit: "Main Street Clinic", Footer: "Main St 123"}, nil)
+	r.Render(&document.Doc{}, func(_ document.Rendered, err error) {
+		if err != nil {
+			t.Fatalf("Render: %v", err)
+		}
+	})
+	if eng.last.HeaderRight != "Main Street Clinic" || eng.last.FooterCenter != "Main St 123" {
+		t.Fatalf("letterhead not applied: right=%q footer=%q", eng.last.HeaderRight, eng.last.FooterCenter)
+	}
+}
+
+// When the organisation's design could not be read, every document reports why instead of printing without it.
+func TestCatalogReportsALetterheadThatCouldNotBeRead(t *testing.T) {
+	eng := &fakeEngine{keeps: document.PrintOnly, paper: document.Roll80mm, format: document.FormatHTML}
+	cat := document.NewCatalog(document.Letterhead{}, eng)
+	r := cat.Require(document.PrintOnly, document.Roll80mm)
+	cause := document.ErrInvalidDoc
+
+	cat.SetLetterhead(document.Letterhead{}, cause)
+	var got error
+	r.Render(&document.Doc{}, func(_ document.Rendered, err error) { got = err })
+	if got != cause {
+		t.Fatalf("Render error = %v, want the letterhead error", got)
+	}
+}
+
+func TestCatalogTellsWhoShowsADocumentThatTheLetterheadArrived(t *testing.T) {
+	cat := document.NewCatalog(document.Letterhead{})
+	calls := 0
+	cat.OnLetterheadChange(func() { calls++ })
+	cat.SetLetterhead(document.Letterhead{Unit: "Main Street Clinic"}, nil)
+	cat.SetLetterhead(document.Letterhead{Unit: "Main Street Clinic", Footer: "Main St 123"}, nil)
+	if calls != 2 {
+		t.Fatalf("each SetLetterhead must reach the screens that draw documents: got %d calls, want 2", calls)
+	}
+}

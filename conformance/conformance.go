@@ -2,6 +2,7 @@
 package conformance
 
 import (
+	"strings"
 	"testing"
 
 	"webtyp.com/document"
@@ -85,6 +86,41 @@ func Run(t *testing.T, f Factory) {
 		if !called {
 			t.Fatal("Render did not invoke done callback")
 		}
+	})
+
+	t.Run("html output carries no inline style attribute", func(t *testing.T) {
+		if f.Format != document.FormatHTML {
+			return
+		}
+		e := f.New(t)
+		req := f.Supports[0]
+		doc := &document.Doc{
+			Keeps: string(req.Keeps),
+			Paper: string(req.Paper),
+			Blocks: []document.Block{
+				{Kind: document.BlockKindH1, Text: "Report", Align: document.AlignCenter},
+				{Kind: document.BlockKindText, Text: "Bold", Bold: true, Italic: true, Align: document.AlignRight},
+				{Kind: document.BlockKindSpace, SpaceMm: 3},
+				{
+					Kind: document.BlockKindTable,
+					Cols: []document.TableCol{{Width: "36%"}, {Width: "64%"}},
+					Rows: []document.TableRow{{Cells: []document.TableCell{{Text: "Name", Bold: true, Align: document.AlignCenter}, {Text: "Jane"}}}},
+				},
+				{Kind: document.BlockKindImageGrid, Columns: 3, Images: []document.ImageRef{{Path: "a.png"}}},
+			},
+		}
+		e.Render(doc, func(out document.Rendered, err error) {
+			if err != nil {
+				t.Fatalf("Render failed: %v", err)
+			}
+			html := strings.ToLower(string(out.Bytes))
+			if strings.Contains(html, " style=") {
+				t.Fatal("HTML engine wrote a style attribute: a strict Content-Security-Policy (style-src 'self') drops it; put every rule in the single <style> element")
+			}
+			if n := strings.Count(html, "<style"); n > 1 {
+				t.Fatalf("HTML engine wrote %d <style> elements, want at most 1 in <head>", n)
+			}
+		})
 	})
 
 	t.Run("rejects nil document", func(t *testing.T) {

@@ -3,6 +3,8 @@
 
 Declarative printable document model (`Doc`, `Block`, `TableRow`, `ImageRef`, `DocFile`, `Letterhead`) and rendering engine contract (`Engine`, `Renderer`, `Catalog`, `conformance`) shared across modules and rendering engines (`webtyp/pdf`, `webtyp/printhtml`).
 
+A `FormatHTML` engine writes no `style` attribute and at most one `<style>` element (checked by `conformance`): the page shows it in a `blob:` iframe that inherits the app's `style-src 'self'`.
+
 Modules declare **what** to render and what their domain requires (`document.FixedCopy` vs `document.PrintOnly`, plus `document.Paper`), without importing any engine. Applications register engines once in `Browser.DocumentEngines`, and `Catalog.Require` fails startup if a required engine is missing.
 
 | I want | Use |
